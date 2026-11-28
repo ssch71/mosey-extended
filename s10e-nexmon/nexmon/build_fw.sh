@@ -38,6 +38,8 @@ source setup_env.sh
 # buildtools (gcc plugin, b43 asm, ucode/flashpatch extractors) + per-firmware extraction
 # only buildtools: the full root `make` also downloads every firmware (bcm4373a0 download fails)
 make buildtools >"$NEX/build-root.log" 2>&1 || { tail -40 "$NEX/build-root.log"; exit 1; }
+# extract ucode/templateram/flashpatches of the stock image (gen/ucode1.bin etc. need them)
+make -C firmwares/bcm4375b1/18_41_117_sta >>"$NEX/build-root.log" 2>&1 || { tail -40 "$NEX/build-root.log"; exit 1; }
 
 cd "$PATCH"
 make clean >/dev/null 2>&1 || true
