@@ -27,7 +27,7 @@ jobs:
       - name: Build nexmon firmware
         run: |
           set -e
-          bash s10e-nexmon/nexmon/build_fw.sh "$RUNNER_TEMP/nexmon" s10e-nexmon/nexmon/out
+          bash s10e-nexmon/nexmon/build_fw.sh "$RUNNER_TEMP/nexmon" "$GITHUB_WORKSPACE/s10e-nexmon/nexmon/out"
           ls -l s10e-nexmon/nexmon/out/bcmdhd_nex.bin_b1
 
       - name: Set up Android NDK
