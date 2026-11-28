@@ -145,12 +145,21 @@ rm -f $LOGDIR/flag_ok
     n=$((n + 1)); [ $n -gt 720 ] && { log "phenotype.db never appeared"; exit 0; }; sleep 5
   done
   sleep 60   # let GMS finish its own boot-time phenotype sync first
+  applied=0
   while :; do
     sh $MODDIR/mosey_flag.sh "$SQ" $LOGFILE
     rc=$?
     case $rc in
       0) touch $LOGDIR/flag_ok; [ -z "$flag_ok" ] && log "phenotype flag 45704091 active"; flag_ok=1; sleep 21600 ;;  # recheck every 6h
-      1) rm -f $LOGDIR/flag_ok; log "phenotype flag applied, rechecking in 2 min"; flag_ok=""; sleep 120 ;;
+      1) rm -f $LOGDIR/flag_ok; flag_ok=""; applied=$((applied + 1))
+         # Each try force-stops GMS, which tears down and restarts every Nearby BLE advertiser and
+         # keeps the phone awake. If the flag never shows up in the .pb (other GMS build), stop
+         # after 3 tries and only look again every 6 h instead of every few minutes.
+         if [ $applied -ge 3 ]; then
+           log "phenotype flag not picked up by GMS after $applied tries, backing off 6h"; applied=0; sleep 21600
+         else
+           log "phenotype flag applied, rechecking in 2 min"; sleep 120
+         fi ;;
       *) rm -f $LOGDIR/flag_ok; sleep 300 ;;
     esac
   done
