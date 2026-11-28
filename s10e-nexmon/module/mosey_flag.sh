@@ -32,8 +32,14 @@ es=$(q "SELECT committed_experiment_state_id FROM config_packages WHERE config_p
 linked=""
 [ -n "$oid" ] && [ -n "$es" ] && linked=$(q "SELECT 1 FROM experiment_states_to_overrides WHERE experiment_state_id=$es AND override_id=$oid;")
 
-if [ -n "$oid" ] && [ -n "$linked" ] && [ -f "$PB" ] && grep -q "$FLAG" "$PB" 2>/dev/null; then
-  exit 0
+# accounts that do not carry the override yet (some GMS builds read the nearby flags per signed-in
+# account straight from phenotype.db and never write a shared .pb for this package)
+missing=$(q "SELECT count(*) FROM accounts a WHERE NOT EXISTS (SELECT 1 FROM flag_overrides o
+  WHERE o.config_package_id=$nid AND o.account_id=a.account_id AND o.name='$FLAG' AND o.value=1);")
+if [ -n "$oid" ] && [ -n "$linked" ] && [ "${missing:-1}" = 0 ]; then
+  [ -f "$PB" ] && grep -q "$FLAG" "$PB" 2>/dev/null && exit 0
+  # no shared .pb for nearby on this GMS: the database override is all there is, do not loop
+  [ -f "$PB" ] || { [ -f "${LOG%/*}/flag_db_only" ] || { touch "${LOG%/*}/flag_db_only"; flog "no $PB on this GMS, override kept in phenotype.db only"; }; exit 0; }
 fi
 flog "applying (nid=$nid oid=${oid:-none} es=${es:-none} linked=${linked:-no})"
 
@@ -43,7 +49,7 @@ cp -p "$DB" "/data/local/tmp/phenotype-backup-$(date +%Y%m%d).db" 2>/dev/null
 mine="FROM flag_overrides WHERE config_package_id=$nid AND account_id=0 AND name='$FLAG'"
 link=""
 [ -n "$es" ] && link="INSERT OR IGNORE INTO experiment_states_to_overrides(experiment_state_id, override_id)
-  SELECT $es, override_id $mine;"
+  SELECT $es, override_id FROM flag_overrides WHERE config_package_id=$nid AND name='$FLAG';"
 
 # GMS comes back right after being stopped and may hold the database: wait for the lock, and stop
 # GMS again before each further try. One transaction, so a failed try changes nothing.
@@ -56,10 +62,10 @@ while [ -z "$ok" ] && [ $try -lt 5 ]; do
 BEGIN IMMEDIATE;
 INSERT OR IGNORE INTO accounts(account_id, name) SELECT 0, '' WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE account_id=0);
 INSERT OR IGNORE INTO flag_overrides(config_package_id, account_id, active, name, value, type, source)
-  VALUES($nid, 0, 1, '$FLAG', 1, 2, 0);
-UPDATE flag_overrides SET value=1, type=2 WHERE config_package_id=$nid AND account_id=0 AND active=1 AND name='$FLAG';
+  SELECT $nid, account_id, 1, '$FLAG', 1, 2, 0 FROM accounts;
+UPDATE flag_overrides SET value=1, type=2 WHERE config_package_id=$nid AND active=1 AND name='$FLAG';
 INSERT OR IGNORE INTO flag_overrides_to_commit(override_id, config_package_id, account_id)
-  SELECT override_id, $nid, 0 $mine;
+  SELECT override_id, $nid, account_id FROM flag_overrides WHERE config_package_id=$nid AND name='$FLAG';
 $link
 COMMIT;" && ok=1
 done
