@@ -1,0 +1,79 @@
+name: Build mosey AirDrop module (S10 / S20, BCM4375B1)
+
+# Linux port of s10e-nexmon/build.ps1: builds the nexmon firmware (build_fw.sh),
+# the LD_PRELOAD shim (NDK), patches mosey_server and zips the KernelSU module.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 's10e-nexmon/**'
+      - '.github/workflows/build-mosey-s10e.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y git gawk flex bison libssl-dev qpdf xxd zip \
+            build-essential gcc-multilib g++-multilib libtool automake autoconf texinfo \
+            libc6:i386 gcc-11 g++-11 gcc-11-plugin-dev
+
+      - name: Build nexmon firmware
+        run: |
+          set -e
+          bash s10e-nexmon/nexmon/build_fw.sh "$RUNNER_TEMP/nexmon" s10e-nexmon/nexmon/out
+          ls -l s10e-nexmon/nexmon/out/bcmdhd_nex.bin_b1
+
+      - name: Set up Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+
+      - name: Assemble module
+        env:
+          NDK: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          set -e
+          H=s10e-nexmon; S=$H/out/module; rm -rf $S
+          mkdir -p $S/{moseynex,firmware,tools,system/vendor/bin,system/vendor/lib64,system/vendor/etc/vintf/manifest,system/product/etc}
+          # 1. LD_PRELOAD shim
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang" \
+            -shared -fPIC -O2 -Wall -Wextra -Wno-unused-parameter \
+            -o $S/moseynex/libmoseynex.so $H/moseynex.c -ldl
+          # 2. mosey_server (radio=1 + ARMv8.2 patches) and its companions
+          python3 -I $H/patch_mosey_server.py system/vendor/bin/mosey_server $S/system/vendor/bin/mosey_server
+          cp system/vendor/bin/sqlite3_mosey $S/system/vendor/bin/
+          cp system/vendor/lib64/libmosey_daemon_ffi.so $S/system/vendor/lib64/
+          cp system/vendor/etc/vintf/manifest/manifest_mosey.xml $S/system/vendor/etc/vintf/manifest/
+          # 3. MoseyApp, permissions, sysconfig payload
+          cp -r system/product/priv-app $S/system/product/
+          for d in permissions default-permissions sysconfig; do cp -r system/product/etc/$d $S/system/product/etc/; done
+          cp $H/module/privapp-permissions-mosey.xml $S/system/product/etc/permissions/
+          cp payload/*.xml $S/system/product/etc/sysconfig/
+          # 4. firmware + wlmon
+          cp $H/nexmon/out/bcmdhd_nex.bin_b1 $S/firmware/
+          cp $H/tools/wlmon $S/tools/
+          # 5. scripts (LF), sepolicy without comments, installer stub
+          for f in module.prop customize.sh post-fs-data.sh service.sh mosey_flag.sh monwatch.sh status.sh report.sh action.sh uninstall.sh; do
+            tr -d '\r' < $H/module/$f > $S/$f
+          done
+          grep -vE '^\s*(#|$)' $H/module/sepolicy.rule > $S/sepolicy.rule
+          cp -r META-INF $S/
+          # checksums checked by customize.sh
+          ( cd $S && find . -type f | sed 's#^\./##' | grep -vE '^(META-INF/|customize\.sh$|sepolicy\.rule$|module\.prop$)' \
+              | sort | xargs sha256sum > sha256sums )
+          ( cd $S && zip -qr9 "$GITHUB_WORKSPACE/mosey-s10e.zip" . )
+          unzip -l mosey-s10e.zip | tail -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mosey-s10e
+          path: mosey-s10e.zip
+          retention-days: 14
