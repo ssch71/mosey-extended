@@ -19,7 +19,7 @@ case "$(getprop ro.product.manufacturer)" in
 esac
 soc="$(getprop ro.hardware.chipname) $(getprop ro.product.board) $(getprop ro.board.platform)"
 case "$soc" in
-  *9820*) ;;
+  *9820*|*SM8250*|*kona*) ;;
   # not fatal: custom ROMs change these props, and the firmware check below is what matters
   *) ui_print "  Warning: tested on Exynos 9820 (Galaxy S10 series) only, found: $soc" ;;
 esac

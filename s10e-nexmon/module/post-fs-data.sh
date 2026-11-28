@@ -115,7 +115,12 @@ elif [ -f "$NEX" ] && [ -f "$FW" ]; then
   echo "stock $FW sha256=$sha" >> $LOG
   case "$sha" in
     "$STOCK_SHA")
-      src=$(staged "$NEX" u:object_r:vendor_fw_file:s0)
+      # use the stock firmware label: Exynos uses vendor_fw_file, Snapdragon (S20) another one,
+      # and the driver gets -EACCES when the label does not match what its policy allows
+      ctx=$(ls -Z "$FW" 2>/dev/null | cut -d" " -f1)
+      case "$ctx" in u:object_r:*) ;; *) ctx=u:object_r:vendor_fw_file:s0 ;; esac
+      echo "firmware label $ctx" >> $LOG
+      src=$(staged "$NEX" "$ctx")
       mount -o bind "$src" "$FW" >> $LOG 2>&1 && echo "nexmon firmware bound over $FW from $src" >> $LOG ;;
     *)
       echo "WARNING: $FW is not BCM4375B1 18.41.117 stock; nexmon NOT loaded (AirDrop radio disabled)" >> $LOG
