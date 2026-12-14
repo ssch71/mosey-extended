@@ -35,6 +35,15 @@ done
 
 log "boot_completed=$(getprop sys.boot_completed 2>/dev/null)"
 
+# ── Wi-Fi only tablet fallback (SM-T870 / gts7lwifi) ──────────────────────
+cc="$(getprop gsm.operator.iso-country 2>/dev/null)"
+if [ -z "$cc" ]; then
+  setprop gsm.operator.iso-country kr
+  setprop ro.boot.wificountrycode KR
+  cmd wifi force-country-code enabled KR >>"$LOGFILE" 2>&1
+  log "Wi-Fi only fallback: forced country code to KR"
+fi
+
 # ── MoseyApp version guard ─────────────────────────────────────────────────
 # Play Store auto-updates MoseyApp to v20053 (stopped=true), breaking GMS binding.
 # Session-based reinstall of v16753, then pm clear to reset stopped=false.

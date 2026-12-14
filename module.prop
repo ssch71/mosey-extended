@@ -1,6 +1,6 @@
 id=mosey-extended
-name=mosey-extended
-version=v3.0
-versionCode=3
-author=lok1s
-description=Enables Quick Share mosey AirDrop transport on Pixel 8 Pro and other non-Pixel-10 devices via Phenotype injection + MoseyApp reinstall
+name=Mosey Extended (Tab S7 Wi-Fi / Universal)
+version=v1.0-gts7lwifi
+versionCode=100
+author=ssch71 (upstream: wnsdn517)
+description=Enables Quick Share mosey AirDrop transport on Galaxy Tab S7 Wi-Fi (SM-T870 / SM8250) and other non-Pixel-10 devices via Phenotype injection + MoseyApp reinstall
